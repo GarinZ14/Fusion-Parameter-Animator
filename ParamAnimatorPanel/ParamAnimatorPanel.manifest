@@ -1,0 +1,13 @@
+{
+	"autodeskProduct": "Fusion",
+	"type": "addin",
+	"id": "b7e41c2a-5d93-4f0e-8a6b-3c1f9e2d7a54",
+	"author": "",
+	"description": {
+		"": "Parameter Animator: favorite user parameters in a right-side panel, keyframe them, then preview or render frame-by-frame animations (optional MP4/GIF)."
+	},
+	"version": "1.0.0",
+	"runOnStartup": false,
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}

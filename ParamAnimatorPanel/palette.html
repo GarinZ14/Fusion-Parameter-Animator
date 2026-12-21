@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parameter Animator</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --line: #dfe2e7; --text: #1f2328; --muted: #6b7280;
+    --accent: #0a6ed1; --accent-soft: #e6f0fb; --star: #f5a623; --ok: #1a7f37; --warn: #b26a00; --err: #c62828;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 12px/1.45 "Segoe UI", sans-serif; }
+  body { padding: 8px 8px 96px; }
+  button, input, select { font: inherit; color: inherit; }
+  input, select { border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 3px 5px; min-width: 0; }
+  input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  input.bad { border-color: var(--err); background: #fff5f5; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { color: #fff; filter: brightness(1.08); }
+  button.icon { border: none; background: none; padding: 0 4px; font-size: 15px; line-height: 1; }
+  .head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .head .doc { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; }
+  section > h2 { margin: 0; padding: 7px 10px; font-size: 12.5px; display: flex; align-items: center; gap: 6px;
+    cursor: pointer; user-select: none; }
+  section > h2 .chev { color: var(--muted); width: 10px; display: inline-block; transition: transform .15s; }
+  section.collapsed > h2 .chev { transform: rotate(-90deg); }
+  section.collapsed > .body { display: none; }
+  section > h2 .count { color: var(--muted); font-weight: 400; margin-left: auto; }
+  .body { padding: 2px 10px 10px; }
+  .hint { color: var(--muted); font-size: 11.5px; }
+  .empty { color: var(--muted); padding: 10px 2px; text-align: center; }
+
+  /* parameter list */
+  .search { width: 100%; margin-bottom: 6px; }
+  .plist { max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+  .prow { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 4px; padding: 3px 6px;
+    border-bottom: 1px solid #f0f1f3; }
+  .prow:last-child { border-bottom: none; }
+  .prow.fav { background: #fffaf0; }
+  .prow .pname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow .pexpr { color: var(--muted); font-family: Consolas, monospace; font-size: 11px; max-width: 130px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+  .star { color: #c3c7ce; }
+  .star.on { color: var(--star); }
+  .prow.text { opacity: .5; }
+
+  /* tracks */
+  .track { border: 1px solid var(--line); border-radius: 5px; margin-top: 8px; }
+  .track.off { opacity: .55; }
+  .track.static .thead { background: #f6f7f8; }
+  .thead { display: flex; align-items: center; gap: 5px; padding: 5px 7px; background: #fafbfc; border-bottom: 1px solid var(--line);
+    border-radius: 5px 5px 0 0; }
+  .thead .tname { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thead .tunit { color: var(--muted); font-size: 11px; }
+  .kf { width: 100%; border-collapse: collapse; }
+  .kf th { color: var(--muted); font-weight: 400; text-align: left; padding: 4px 4px 2px; font-size: 11px; }
+  .kf td { padding: 2px 3px; }
+  .kf td:first-child { padding-left: 7px; }
+  .kf input.t { width: 58px; }
+  .kf input.v { width: 100%; }
+  .kf select { width: 100%; }
+  .kf .last-ease { color: var(--muted); font-size: 11px; padding-left: 6px; }
+  .tfoot { display: flex; gap: 5px; padding: 5px 7px 7px; flex-wrap: wrap; }
+  .tfoot button { font-size: 11.5px; padding: 2px 7px; }
+  .strip { position: relative; height: 6px; margin: 4px 7px 2px; background: #eef0f3; border-radius: 3px; }
+  .strip i { position: absolute; top: -2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+    background: var(--accent); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--accent); }
+  .strip .cursor { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #e0572a; }
+
+  /* settings */
+  .grid { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 8px; align-items: center; }
+  .grid label { color: var(--muted); }
+  .row { display: flex; gap: 5px; align-items: center; }
+  .row input[type=number] { width: 70px; }
+  .row .grow { flex: 1; }
+  .row > select, .row > input:not([type=number]) { min-width: 0; }
+  .grid > * { min-width: 0; }
+  .swatch { width: 34px; height: 24px; padding: 1px 2px; flex: none; }
+  .swatch:disabled, .row select:disabled { opacity: .35; }
+  .checks { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  .checks label { display: flex; gap: 6px; align-items: center; }
+  .sub { grid-column: 1 / -1; border-top: 1px dashed var(--line); margin: 4px 0 0; padding-top: 6px; font-weight: 600; font-size: 11.5px; }
+
+  /* preview + footer */
+  .scrub { display: flex; gap: 8px; align-items: center; }
+  .scrub input[type=range] { flex: 1; }
+  .scrub .time { width: 54px; text-align: right; font-family: Consolas, monospace; }
+  .btns { display: flex; gap: 6px; margin-top: 8px; }
+  .btns button { flex: 1; }
+  .footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line);
+    padding: 8px; box-shadow: 0 -2px 6px rgba(0,0,0,.04); }
+  .footer .primary { width: 100%; padding: 7px; font-size: 13px; }
+  #status { margin-top: 6px; white-space: pre-wrap; max-height: 120px; overflow: auto; font-size: 11.5px; }
+  #status.ok { color: var(--ok); } #status.warn { color: var(--warn); } #status.error { color: var(--err); }
+  #status.info { color: var(--muted); }
+  #status a { color: var(--accent); cursor: pointer; text-decoration: underline; margin-right: 10px; }
+  .touched { display: none; color: var(--warn); font-size: 11.5px; margin-top: 6px; }
+  .touched.show { display: block; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div class="doc" id="doc">Connecting to Fusion…</div>
+    <button id="refresh" title="Reload parameters from Change Parameters">⟳ Refresh</button>
+  </div>
+
+  <section id="secParams">
+    <h2><span class="chev">▾</span>① User Parameters <span class="count" id="paramCount"></span></h2>
+    <div class="body">
+      <input class="search" id="search" placeholder="Search name / expression…">
+      <div class="plist" id="plist"></div>
+    </div>
+  </section>
+
+  <section id="secTracks">
+    <h2><span class="chev">▾</span>② Favorites · Keyframes <span class="count" id="trackCount"></span></h2>
+    <div class="body">
+      <div id="tracks"></div>
+    </div>
+  </section>
+
+  <section id="secSettings">
+    <h2><span class="chev">▾</span>③ Settings <span class="count" id="framesInfo"></span></h2>
+    <div class="body">
+      <div class="grid">
+        <label>Duration</label>
+        <div class="row"><input type="number" id="duration" min="0.1" step="0.5"> s</div>
+        <label>Frame rate</label>
+        <div class="row"><input type="number" id="fps" min="1" max="120" step="1"> fps</div>
+        <label>Resolution</label>
+        <div class="row"><input type="number" id="width" min="16" step="10"> × <input type="number" id="height" min="16" step="10">
+          <select id="resPreset" class="grow">
+            <option value="">Preset…</option><option value="1280x720">720p</option><option value="1920x1080">1080p</option>
+            <option value="2560x1440">1440p</option><option value="3840x2160">4K</option><option value="1080x1080">Square 1080</option>
+            <option value="1080x1920">Portrait 1080×1920</option>
+          </select></div>
+
+        <div class="sub">Camera</div>
+        <label>View</label>
+        <select id="camera">
+          <option value="keep">Keep current view</option>
+          <option value="fit">Fit to model at start</option>
+        </select>
+        <label>Orbit</label>
+        <div class="row"><input type="number" id="orbitTurns" step="0.25"> turns</div>
+        <label>Orbit axis</label>
+        <div class="row">
+          <select id="orbitAxis" class="grow">
+            <option value="z">Z axis</option><option value="y">Y axis</option><option value="x">X axis</option>
+            <option value="-z">−Z axis</option><option value="-y">−Y axis</option><option value="-x">−X axis</option>
+          </select>
+          <select id="orbitCenter" class="grow">
+            <option value="model">Model center</option><option value="view">View center</option>
+          </select>
+        </div>
+        <label>Orbit easing</label>
+        <select id="orbitEasing">
+          <option value="smootherstep">Smootherstep</option><option value="smoothstep">Smoothstep</option>
+          <option value="ease_in_out_cubic">Ease in-out cubic</option><option value="linear">Linear</option>
+        </select>
+
+        <div class="sub">Look</div>
+        <label>Background</label>
+        <div class="row">
+          <select id="bgMode" class="grow">
+            <option value="viewport">As in viewport</option><option value="color">Solid color</option>
+          </select>
+          <input type="color" id="bgColor" class="swatch">
+        </div>
+        <label>Model</label>
+        <div class="row">
+          <select id="modelMode" class="grow">
+            <option value="original">Original appearance</option><option value="override">Custom color</option>
+          </select>
+          <select id="modelFinish">
+            <option value="matte">Matte</option><option value="glossy">Glossy</option><option value="metal">Satin metal</option>
+          </select>
+          <input type="color" id="modelColor" class="swatch">
+        </div>
+        <label>Labels</label>
+        <div class="row">
+          <label style="display:flex;gap:5px;align-items:center;color:inherit"><input type="checkbox" id="showLabels"> Show values</label>
+          <select id="labelPos" class="grow">
+            <option value="tl">Top left</option><option value="tc">Top center</option><option value="tr">Top right</option>
+            <option value="ml">Middle left</option><option value="mc">Center</option><option value="mr">Middle right</option>
+            <option value="bl">Bottom left</option><option value="bc">Bottom center</option><option value="br">Bottom right</option>
+          </select>
+        </div>
+        <label>Label size</label>
+        <div class="row"><input type="number" id="labelSize" min="25" max="400" step="10"> %</div>
+
+        <div class="sub">Output</div>
+        <label>Folder</label>
+        <div class="row"><input id="outputParent" class="grow"><button id="browse">Browse…</button></div>
+        <label>Name</label>
+        <input id="name">
+        <label>GIF</label>
+        <div class="row"><input type="number" id="gifFps" min="1" max="50" step="1"> fps ·
+          <input type="number" id="gifWidth" min="16" step="40"> px ·
+          <input type="number" id="gifColors" min="2" max="256" step="16"> colors</div>
+        <label>ffmpeg</label>
+        <div class="row"><input id="ffmpegPath" class="grow" placeholder="Blank = auto-detect"><span id="ffmpegState" class="hint"></span></div>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="makeVideo"> Export MP4 (needs ffmpeg)</label>
+        <label><input type="checkbox" id="makeGif"> Export GIF (needs ffmpeg)</label>
+        <label><input type="checkbox" id="antiAlias"> Anti-aliasing</label>
+        <label><input type="checkbox" id="restoreAfter"> Restore parameters when finished</label>
+        <label><input type="checkbox" id="stopOnError"> Stop on timeline errors</label>
+      </div>
+    </div>
+  </section>
+
+  <section id="secPreview">
+    <h2><span class="chev">▾</span>④ Preview</h2>
+    <div class="body">
+      <div class="scrub">
+        <input type="range" id="scrub" min="0" max="1000" value="0">
+        <span class="time" id="scrubTime">0.00s</span>
+      </div>
+      <div class="btns">
+        <button id="play">▶ Play in viewport</button>
+        <button id="restore">↺ Restore model</button>
+      </div>
+      <div class="touched" id="touched">Parameters are at preview values. Click “Restore model” to revert.</div>
+    </div>
+  </section>
+
+  <div class="footer">
+    <button class="primary" id="generate">Generate animation</button>
+    <div id="status" class="info"></div>
+  </div>
+
+<script>
+'use strict';
+const EASES = [
+  ['smoothstep', 'Smooth'], ['smootherstep', 'Smoother'], ['ease_in_out_cubic', 'Cubic in-out'],
+  ['linear', 'Linear'], ['hold', 'Hold'],
+];
+const SETTING_IDS = ['duration', 'fps', 'width', 'height', 'camera', 'orbitTurns', 'orbitAxis', 'orbitCenter',
+  'orbitEasing', 'outputParent', 'name', 'ffmpegPath', 'makeVideo', 'makeGif', 'gifFps', 'gifWidth', 'gifColors', 'antiAlias', 'restoreAfter', 'stopOnError',
+  'bgMode', 'bgColor', 'modelMode', 'modelColor', 'modelFinish', 'showLabels', 'labelPos', 'labelSize'];
+const NUMERIC = new Set(['duration', 'fps', 'width', 'height', 'orbitTurns', 'gifFps', 'gifWidth', 'gifColors', 'labelSize']);
+
+let state = { params: [], settings: {}, tracks: {}, busy: false };
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- Fusion I/O
+function whenReady(cb) {
+  if (window.adsk && typeof adsk.fusionSendData === 'function') cb();
+  else setTimeout(() => whenReady(cb), 100);
+}
+async function send(action, data) {
+  const raw = await adsk.fusionSendData(action, JSON.stringify(data || {}));
+  try { return raw ? JSON.parse(raw) : {}; } catch (e) { return { ok: false, error: String(raw) }; }
+}
+window.fusionJavaScriptHandler = {
+  handle(action, data) {
+    let payload = {};
+    try { payload = data ? JSON.parse(data) : {}; } catch (e) { /* ignore */ }
+    if (action === 'refresh') load();
+    else if (action === 'status') showStatus(payload);
+    else if (action === 'busy') setBusy(payload.busy);
+    return 'OK';
+  }
+};
+
+// ---------------------------------------------------------------- state
+async function load() {
+  const res = await send('getState');
+  if (!res.ok) {
+    $('doc').textContent = res.error || 'Cannot read the design';
+    state.params = [];
+    renderAll();
+    return;
+  }
+  $('doc').textContent = res.doc;
+  state.params = res.params;
+  state.settings = res.setup.settings;
+  state.tracks = res.setup.tracks || {};
+  state.ffmpeg = res.ffmpeg;
+  setBusy(res.busy);
+  setTouched(res.touched);
+  writeSettings();
+  for (const p of favorites()) ensureTrack(p);
+  renderAll();
+  if (!favorites().length) collapse('secParams', false);
+}
+
+function favorites() { return state.params.filter((p) => p.isFavorite && !p.isText); }
+const norm = (v) => String(v ?? '').trim().split(/\s+/).join(' ');
+function isStatic(track) { return new Set(track.keyframes.map((k) => norm(k.value))).size <= 1; }
+function isActive(p) { const t = state.tracks[p.name]; return !!t && t.enabled !== false && !isStatic(t); }
+function paramByName(name) { return state.params.find((p) => p.name === name); }
+function duration() { return Math.max(0.1, parseFloat(state.settings.duration) || 6); }
+function fmt(n) { return String(Math.round(n * 1000) / 1000); }
+
+function ensureTrack(p) {
+  if (state.tracks[p.name]) return state.tracks[p.name];
+  const d = duration();
+  return (state.tracks[p.name] = {
+    enabled: true,
+    keyframes: [{ t: 0, value: p.expression, ease: 'smoothstep' }, { t: d, value: p.expression, ease: 'smoothstep' }],
+  });
+}
+
+function setupPayload() {
+  readSettings();
+  const tracks = favorites().map((p) => ({ name: p.name, ...state.tracks[p.name] }));
+  return { settings: state.settings, tracks };
+}
+
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => send('saveSetup', { setup: { settings: state.settings, tracks: state.tracks } }), 400);
+}
+
+// ---------------------------------------------------------------- settings
+function writeSettings() {
+  for (const id of SETTING_IDS) {
+    const el = $(id);
+    if (el.type === 'checkbox') el.checked = !!state.settings[id];
+    else el.value = state.settings[id] ?? '';
+  }
+  updateFramesInfo();
+}
+function readSettings() {
+  for (const id of SETTING_IDS) {
+    const el = $(id);
+    if (el.type === 'checkbox') state.settings[id] = el.checked;
+    else if (NUMERIC.has(id)) state.settings[id] = parseFloat(el.value);
+    else state.settings[id] = el.value;
+  }
+}
+function updateFramesInfo() {
+  const d = parseFloat($('duration').value) || 0, f = parseInt($('fps').value) || 0;
+  $('framesInfo').textContent = d && f ? `${Math.max(2, Math.round(d * f))} frames · ${fmt(d)}s` : '';
+  $('ffmpegState').textContent = state.ffmpeg ? '✓ found' : 'not found';
+  $('bgColor').disabled = $('bgMode').value !== 'color';
+  $('labelPos').disabled = $('labelSize').disabled = !$('showLabels').checked;
+  $('modelColor').disabled = $('modelFinish').disabled = $('modelMode').value !== 'override';
+  $('ffmpegState').style.color = state.ffmpeg ? 'var(--ok)' : 'var(--warn)';
+}
+
+// ---------------------------------------------------------------- rendering
+function renderAll() { renderParams(); renderTracks(); updateScrubLabel(); }
+
+function renderParams() {
+  const q = $('search').value.trim().toLowerCase();
+  const list = $('plist');
+  list.innerHTML = '';
+  const shown = state.params.filter((p) => !q || p.name.toLowerCase().includes(q) || p.expression.toLowerCase().includes(q));
+  $('paramCount').textContent = `${state.params.length} · ★ ${favorites().length}`;
+  if (!shown.length) {
+    list.innerHTML = `<div class="empty">${state.params.length ? 'No matching parameters' : 'This design has no user parameters.'}</div>`;
+    return;
+  }
+  for (const p of shown) {
+    const row = document.createElement('div');
+    row.className = 'prow' + (p.isFavorite ? ' fav' : '') + (p.isText ? ' text' : '');
+    row.title = (p.comment ? p.comment + '\n' : '') + (p.isText ? 'Text parameters cannot be animated' : '');
+    const star = document.createElement('button');
+    star.className = 'icon star' + (p.isFavorite ? ' on' : '');
+    star.textContent = p.isFavorite ? '★' : '☆';
+    star.title = p.isFavorite ? 'Unfavorite' : 'Favorite (add to animation)';
+    star.disabled = p.isText;
+    star.onclick = () => toggleFavorite(p);
+    const name = document.createElement('div');
+    name.className = 'pname';
+    name.textContent = p.name;
+    const expr = document.createElement('div');
+    expr.className = 'pexpr';
+    expr.textContent = p.expression;
+    expr.title = p.expression;
+    row.append(star, name, expr);
+    list.append(row);
+  }
+}
+
+async function toggleFavorite(p) {
+  const fav = !p.isFavorite;
+  const res = await send('setFavorite', { name: p.name, fav });
+  if (!res.ok) { showStatus({ text: res.error || 'Could not change favorite', kind: 'error' }); return; }
+  p.isFavorite = fav;
+  if (fav) ensureTrack(p);
+  save();
+  renderAll();
+}
+
+function renderTracks() {
+  const box = $('tracks');
+  box.innerHTML = '';
+  const favs = favorites();
+  $('trackCount').textContent = favs.length ? `${favs.filter(isActive).length} / ${favs.length} animated` : '';
+  if (!favs.length) {
+    box.innerHTML = '<div class="empty">No favorites yet. Star parameters in ①.</div>';
+    return;
+  }
+  for (const p of favs) box.append(renderTrack(p, ensureTrack(p)));
+}
+
+function renderTrack(p, track) {
+  const el = document.createElement('div');
+  el.className = 'track' + (track.enabled === false ? ' off' : '') + (isStatic(track) ? ' static' : '');
+
+  const head = document.createElement('div');
+  head.className = 'thead';
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = track.enabled !== false;
+  cb.title = 'Animate this parameter';
+  cb.onchange = () => { track.enabled = cb.checked; save(); renderTracks(); };
+  const name = document.createElement('span');
+  name.className = 'tname';
+  name.textContent = p.name;
+  const unit = document.createElement('span');
+  unit.className = 'tunit';
+  unit.textContent = `${p.unit || 'unitless'} · now ${p.expression}`;
+  const unstar = document.createElement('button');
+  unstar.className = 'icon star on';
+  unstar.textContent = '★';
+  unstar.title = 'Unfavorite (keyframes are kept)';
+  unstar.onclick = () => toggleFavorite(p);
+  head.append(cb, name, unit, unstar);
+  el.append(head);
+
+  el.append(renderStrip(track));
+
+  const table = document.createElement('table');
+  table.className = 'kf';
+  table.innerHTML = '<tr><th style="width:70px">Time (s)</th><th>Value</th><th style="width:96px">→ Easing</th><th style="width:20px"></th></tr>';
+  track.keyframes.forEach((kf, i) => {
+    const tr = document.createElement('tr');
+    const tIn = document.createElement('input');
+    tIn.className = 't'; tIn.type = 'number'; tIn.step = '0.1'; tIn.min = '0'; tIn.value = fmt(kf.t);
+    tIn.onchange = () => { kf.t = parseFloat(tIn.value); sortKeyframes(track); save(); renderTracks(); };
+    const vIn = document.createElement('input');
+    vIn.className = 'v'; vIn.value = kf.value; vIn.placeholder = p.unit ? `e.g. 100 or 10 cm` : 'e.g. 30';
+    vIn.onchange = () => { kf.value = vIn.value.trim(); save(); renderTracks(); };
+    const tdT = document.createElement('td'); tdT.append(tIn);
+    const tdV = document.createElement('td'); tdV.append(vIn);
+    const tdE = document.createElement('td');
+    if (i < track.keyframes.length - 1) {
+      const sel = document.createElement('select');
+      for (const [v, label] of EASES) sel.add(new Option(label, v, false, v === (kf.ease || 'smoothstep')));
+      sel.onchange = () => { kf.ease = sel.value; save(); };
+      tdE.append(sel);
+    } else {
+      tdE.innerHTML = '<span class="last-ease">(end)</span>';
+    }
+    const tdX = document.createElement('td');
+    const del = document.createElement('button');
+    del.className = 'icon'; del.textContent = '×'; del.title = 'Delete keyframe';
+    del.disabled = track.keyframes.length <= 1;
+    del.onclick = () => { track.keyframes.splice(i, 1); save(); renderTracks(); };
+    tdX.append(del);
+    tr.append(tdT, tdV, tdE, tdX);
+    table.append(tr);
+  });
+  el.append(table);
+
+  const foot = document.createElement('div');
+  foot.className = 'tfoot';
+  const mk = (label, title, fn) => { const b = document.createElement('button'); b.textContent = label; b.title = title; b.onclick = fn; return b; };
+  foot.append(
+    mk('+ Keyframe', 'Insert a keyframe in the largest gap', () => { addKeyframe(track, p); save(); renderTracks(); }),
+    mk('↔ Ping-pong', 'Start → end → back to start', () => { pingPong(track); save(); renderTracks(); }),
+    mk('⇆ Reverse', 'Reverse the keyframe values', () => { reverseValues(track); save(); renderTracks(); }),
+    mk('Reset', 'Two keyframes at the current value', () => { delete state.tracks[p.name]; ensureTrack(p); save(); renderTracks(); }),
+  );
+  el.append(foot);
+  return el;
+}
+
+function renderStrip(track) {
+  const strip = document.createElement('div');
+  strip.className = 'strip';
+  const d = duration();
+  for (const kf of track.keyframes) {
+    const dot = document.createElement('i');
+    dot.style.left = `${Math.max(0, Math.min(100, (kf.t / d) * 100))}%`;
+    dot.title = `${fmt(kf.t)}s: ${kf.value}`;
+    strip.append(dot);
+  }
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  cursor.style.left = `${($('scrub').value / 1000) * 100}%`;
+  strip.append(cursor);
+  return strip;
+}
+
+// ---------------------------------------------------------------- keyframe helpers
+function sortKeyframes(track) { track.keyframes.sort((a, b) => a.t - b.t); }
+
+function addKeyframe(track, p) {
+  sortKeyframes(track);
+  const kfs = track.keyframes;
+  if (kfs.length === 1) {
+    const d = duration();
+    const t = kfs[0].t < d / 2 ? d : 0;
+    kfs.push({ t, value: kfs[0].value, ease: 'smoothstep' });
+    sortKeyframes(track);
+    return;
+  }
+  let best = 0;
+  for (let i = 1; i < kfs.length - 1; i++) if (kfs[i + 1].t - kfs[i].t > kfs[best + 1].t - kfs[best].t) best = i;
+  const a = kfs[best], b = kfs[best + 1];
+  const na = parseFloat(a.value), nb = parseFloat(b.value);
+  const simple = /^\s*-?[\d.]+\s*$/;
+  const value = simple.test(a.value) && simple.test(b.value) ? fmt((na + nb) / 2) : a.value;
+  kfs.splice(best + 1, 0, { t: Math.round(((a.t + b.t) / 2) * 100) / 100, value, ease: a.ease || 'smoothstep' });
+}
+
+function pingPong(track) {
+  sortKeyframes(track);
+  const d = duration();
+  const first = track.keyframes[0], last = track.keyframes[track.keyframes.length - 1];
+  const start = first.value, end = last.value;
+  track.keyframes = [
+    { t: 0, value: start, ease: first.ease || 'smoothstep' },
+    { t: Math.round((d / 2) * 100) / 100, value: end, ease: first.ease || 'smoothstep' },
+    { t: d, value: start, ease: 'smoothstep' },
+  ];
+}
+
+function reverseValues(track) {
+  sortKeyframes(track);
+  const values = track.keyframes.map((k) => k.value).reverse();
+  track.keyframes.forEach((k, i) => (k.value = values[i]));
+}
+
+function rescaleDuration(oldD, newD) {
+  if (!(oldD > 0) || !(newD > 0) || oldD === newD) return;
+  const r = newD / oldD;
+  for (const track of Object.values(state.tracks))
+    for (const kf of track.keyframes) kf.t = Math.round(kf.t * r * 1000) / 1000;
+}
+
+function validate() {
+  const d = duration();
+  for (const p of favorites()) {
+    const track = state.tracks[p.name];
+    if (!track || track.enabled === false) continue;
+    for (const kf of track.keyframes) {
+      if (!Number.isFinite(kf.t) || kf.t < 0 || kf.t > d + 1e-9) return `“${p.name}” has a keyframe at ${kf.t}s, outside 0–${fmt(d)}s.`;
+      if (!String(kf.value || '').trim()) return `“${p.name}” has a keyframe with no value.`;
+    }
+  }
+  if (!favorites().some(isActive)) return 'Nothing to animate: give a favorite different start and end values in ②.';
+  return null;
+}
+
+// ---------------------------------------------------------------- preview / actions
+function scrubTime() { return ($('scrub').value / 1000) * duration(); }
+function updateScrubLabel() {
+  $('scrubTime').textContent = scrubTime().toFixed(2) + 's';
+  for (const c of document.querySelectorAll('.strip .cursor')) c.style.left = `${($('scrub').value / 1000) * 100}%`;
+}
+
+let previewTimer = null;
+function previewNow() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    const err = validate();
+    if (err) { showStatus({ text: err, kind: 'error' }); return; }
+    const res = await send('preview', { setup: setupPayload(), time: scrubTime() });
+    if (!res.ok) showStatus({ text: res.error, kind: 'error' });
+  }, 60);
+}
+
+async function runAction(action) {
+  const err = action === 'restore' ? null : validate();
+  if (err) { showStatus({ text: err, kind: 'error' }); return; }
+  save();
+  if (action === 'generate') showStatus({ text: 'Rendering… (cancel from Fusion\'s progress dialog)', kind: 'info' });
+  const res = await send(action, { setup: setupPayload() });
+  if (!res.ok) showStatus({ text: res.error, kind: 'error' });
+}
+
+function setBusy(busy) {
+  state.busy = !!busy;
+  for (const id of ['generate', 'play', 'restore']) $(id).disabled = state.busy;
+  $('generate').textContent = state.busy ? 'Working…' : 'Generate animation';
+}
+function setTouched(on) { $('touched').classList.toggle('show', !!on); }
+
+function showStatus(p) {
+  const el = $('status');
+  el.className = p.kind || 'info';
+  el.textContent = p.text || '';
+  if (p.folder || p.video || p.gif) {
+    const links = document.createElement('div');
+    links.style.marginTop = '4px';
+    if (p.video) links.append(link('▶ Open video', p.video));
+    if (p.gif) links.append(link('🖼 Open GIF', p.gif));
+    if (p.folder) links.append(link('📁 Open folder', p.folder));
+    el.append(links);
+  }
+  if ('touched' in p) setTouched(p.touched);
+}
+function link(label, path) {
+  const a = document.createElement('a');
+  a.textContent = label;
+  a.onclick = () => send('openPath', { path });
+  return a;
+}
+
+function collapse(id, collapsed) { $(id).classList.toggle('collapsed', collapsed); }
+
+// ---------------------------------------------------------------- wiring
+for (const sec of document.querySelectorAll('section > h2'))
+  sec.onclick = () => sec.parentElement.classList.toggle('collapsed');
+$('search').oninput = renderParams;
+$('refresh').onclick = load;
+$('scrub').oninput = () => { updateScrubLabel(); previewNow(); };
+$('play').onclick = () => runAction('play');
+$('restore').onclick = () => runAction('restore');
+$('generate').onclick = () => runAction('generate');
+$('browse').onclick = async () => {
+  const res = await send('browseFolder', { current: $('outputParent').value });
+  if (res.ok) { $('outputParent').value = res.path; readSettings(); save(); }
+};
+$('resPreset').onchange = () => {
+  const v = $('resPreset').value;
+  if (!v) return;
+  const [w, h] = v.split('x');
+  $('width').value = w; $('height').value = h; $('resPreset').value = '';
+  readSettings(); save();
+};
+let lastDuration = null;
+$('duration').onfocus = () => { lastDuration = parseFloat($('duration').value); };
+for (const id of SETTING_IDS) {
+  $(id).addEventListener('change', () => {
+    if (id === 'duration') {
+      const nd = parseFloat($('duration').value);
+      if (nd > 0) rescaleDuration(lastDuration ?? state.settings.duration, nd);
+      lastDuration = nd;
+    }
+    readSettings(); updateFramesInfo(); save();
+    if (id === 'duration') renderTracks();
+  });
+}
+$('fps').addEventListener('input', updateFramesInfo);
+$('duration').addEventListener('input', updateFramesInfo);
+
+whenReady(load);
+</script>
+</body>
+</html>

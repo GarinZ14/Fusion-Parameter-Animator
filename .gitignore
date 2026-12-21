@@ -1,0 +1,10 @@
+# Only the ParamAnimatorPanel add-in is published
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/ParamAnimatorPanel/
+
+__pycache__/
+*.pyc
+dist/
